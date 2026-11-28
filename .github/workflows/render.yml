@@ -1,0 +1,49 @@
+name: Render Video
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Unzip project automatically
+        run: |
+          set -e
+          ZIP=$(ls -t *.zip | head -n1)
+          echo "Using $ZIP"
+          mkdir -p build
+          unzip -q -o "$ZIP" -d build
+          PKG=$(find build -name package.json -not -path '*/node_modules/*' | head -n1)
+          echo "PROJECT_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3 libdbus-1-3 libatk1.0-0 libgbm-dev libxrandr2 libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1 libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm install
+
+      - name: Render video
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts Story out/story.mp4 --concurrency=$(nproc)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: story-video
+          path: ${{ env.PROJECT_DIR }}/out/story.mp4
